@@ -1,0 +1,61 @@
+name: Deploy privacy policy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate policy page
+        run: |
+          set -euo pipefail
+          test -f site/index.html
+          grep -qi "Privacy Policy" site/index.html
+          grep -q "contact.sarworks@gmail.com" site/index.html
+          if grep -qi "sarworks servers" site/index.html; then
+            echo "Policy must not reference Sarworks servers."
+            exit 1
+          fi
+          echo "Policy page is valid."
+
+  deploy:
+    name: deploy
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
